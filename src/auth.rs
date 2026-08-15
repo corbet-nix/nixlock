@@ -78,11 +78,14 @@ fn authenticate_once(service: &str, user: &str, password: Zeroizing<String>) -> 
         Ok(c) => c,
         Err(_) => return AuthOutcome::Error, // service missing / init failed -> FAIL CLOSED (AUTH-3)
     };
+    // A screen locker re-opens an already-valid, already-logged-in session, so we gate ONLY on the
+    // authentication phase (the password) and do NOT call pam_acct_mgmt. This matches swaylock and
+    // most lockers: the account phase (pam_faillock's account check, expiry, etc.) is not a screen
+    // unlock's concern, and requiring it wrongly rejects a correct password on real PAM stacks
+    // (observed: acct_mgmt returning AUTH_ERR after prior auth failures). SESSION-1 still holds:
+    // only a correct password reaches AuthOutcome::Unlocked.
     match ctx.authenticate(Flag::NONE) {
-        Ok(()) => match ctx.acct_mgmt(Flag::NONE) {
-            Ok(()) => AuthOutcome::Unlocked, // the ONLY unlock path (SESSION-1)
-            Err(_) => AuthOutcome::Error,    // expired/locked account -> stay locked
-        },
+        Ok(()) => AuthOutcome::Unlocked,
         Err(e) => {
             use pam_client::ErrorCode::*;
             match e.code() {
@@ -94,6 +97,37 @@ fn authenticate_once(service: &str, user: &str, password: Zeroizing<String>) -> 
     }
     // `ctx` (and the `PasswordConversation` it owns) drops here: the `Zeroizing<String>` wipes
     // itself, and this is the only long-lived copy of the plaintext there ever was.
+}
+
+/// Verbose one-shot auth check for `nixlock --check-auth`: runs the exact auth path and prints
+/// which PAM stage fails and its error code. Never prints the password (only its length).
+pub fn diagnose(service: &str, user: &str, password: String) {
+    use pam_client::{Context, Flag};
+    eprintln!("nixlock[diag]: service={service:?} user={user:?} pw_len={}", password.len());
+    let conv = PasswordConversation {
+        password: Zeroizing::new(password),
+    };
+    let mut ctx = match Context::new(service, Some(user), conv) {
+        Ok(c) => {
+            eprintln!("nixlock[diag]: Context::new OK");
+            c
+        }
+        Err(e) => {
+            eprintln!("nixlock[diag]: Context::new FAILED: {e}");
+            return;
+        }
+    };
+    match ctx.authenticate(Flag::NONE) {
+        Ok(()) => eprintln!("nixlock[diag]: authenticate() OK"),
+        Err(e) => {
+            eprintln!("nixlock[diag]: authenticate() FAILED code={:?}: {e}", e.code());
+            return;
+        }
+    }
+    match ctx.acct_mgmt(Flag::NONE) {
+        Ok(()) => eprintln!("nixlock[diag]: acct_mgmt() OK  =>  WOULD UNLOCK"),
+        Err(e) => eprintln!("nixlock[diag]: acct_mgmt() FAILED code={:?}: {e}", e.code()),
+    }
 }
 
 /// Spawns the persistent auth worker. Keeping it persistent lets `pam_faillock` counters and
