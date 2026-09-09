@@ -1,7 +1,9 @@
 Checks are selected through `.ci/ccid.toml` and run by the pinned shared ccid runner on a trusted worker.
 
-The default selection is `native`. Native Linux success does not certify a foreign architecture, a separately selected image or hardware gate, or publication. Use `list` to inspect available native Nix checks, and select existing results or affected checks before scheduling more work.
+The default selection is `all-systems,package`. Native Linux success does not certify a foreign architecture, a separately selected image or hardware gate, or publication. Use `list` to inspect available native Nix checks, and select existing results or affected checks before scheduling more work.
 
 Additional coverage limits:
 
 - Native Arch release requires system PAM ABI and x86-64-v3 verification; Nix Linux build is not equivalent to release artifact.
+
+Hosted Actions keeps the full portable workflow available for manual fallback.
