@@ -1,12 +1,17 @@
-# nixlock on the home-manager plane: put the locker on PATH, render its per-host
+# clck on the home-manager plane: put the locker on PATH, render its per-host
 # config.json, and wire it in as the session's idle/lock command.
+#
+# The binary itself is built and released from its own product repository
+# (corbet-labs/clck) -- this module is only the thin wiring. `package` is
+# supplied from outside (in production an AUR clck-bin wrapper, same shape as
+# any other system-binary wrapper).
 #
 # WHY A CONFIG FILE AT ALL, INSTEAD OF CLI FLAGS. The fleet's idle daemon is
 # swayidle, and swayidle invokes a locker as a black box: `<lockCommand> -f`,
 # nothing more. It has no way to pass this host's kiosk output name, its content
 # command, or its PAM service on that command line -- so every per-host VALUE
 # has to reach the binary through a channel swayidle does not touch. That
-# channel is `$XDG_CONFIG_HOME/nixlock/config.json`, rendered here from the
+# channel is `$XDG_CONFIG_HOME/clck/config.json`, rendered here from the
 # options below. `-f` (COMPAT-1) stays the entire CLI surface.
 #
 # MECHANISM PUBLIC, VALUES PRIVATE. This module is the mechanism: it knows HOW
@@ -14,16 +19,26 @@
 # real values -- which physical connector is the kiosk, what dashboard command
 # feeds it -- are a host's own business and live in the private infra tree, not
 # here. Everything in this file is either a neutral default or an example
-# (`DP-3`, `nixwatch-kiosk`); nothing names a real host, output, or command.
-{ lib, config, pkgs, ... }:
+# (`DP-3`, `cksk`); nothing names a real host, output, or command.
+#
+# Filename note (docs/module-layout.md in infra): this file fills `nixlock.*` and
+# is named for the lock role it wires, mirroring how a host's own `nixlock.nix`
+# is named for the flake it consumes. The option namespace is unchanged.
+{ lib, config, ... }:
 let
   cfg = config.nixlock;
 in
 {
   options.nixlock = {
-    enable = lib.mkEnableOption "nixlock as this session's screen locker";
+    enable = lib.mkEnableOption "clck as this session's screen locker";
 
-    package = lib.mkPackageOption pkgs "nixlock" { };
+    package = lib.mkOption {
+      type = lib.types.package;
+      description = ''
+        The clck package to run. Supplied from outside this repo -- clck is built
+        and released from its own product repository (corbet-labs/clck), never here.
+      '';
+    };
 
     kioskOutputs = lib.mkOption {
       type = lib.types.listOf lib.types.str;
@@ -31,8 +46,8 @@ in
       example = [ "DP-3" ];
       description = ''
         Connector names of the outputs that stay a LIVE dashboard while every
-        other output is a lock screen (BEHAVIORS.md KIOSK-1). These are wlroots
-        connector names -- `DP-3`, `HDMI-A-1`, `eDP-1` -- the same spelling a
+        other output is a lock screen (product KIOSK-1, specified in
+        corbet-labs/clck BEHAVIORS.md). These are wlroots connector names -- `DP-3`, `HDMI-A-1`, `eDP-1` -- the same spelling a
         compositor uses, and a fact about the socket on this host, so they are
         declared per host (a sibling project such as nixdisplay is where those
         names are catalogued; nixlock only consumes the string, with no flake
@@ -44,16 +59,17 @@ in
     kioskCommand = lib.mkOption {
       type = lib.types.nullOr (lib.types.listOf lib.types.str);
       default = null;
-      example = [ "nixwatch-kiosk" ];
+      example = [ "cksk" ];
       description = ''
         PLANNED (out-of-process content path, not wired in v1). An argv that
         produces frames for the kiosk outputs, for a dashboard that is a
-        separate program in any language rather than a Rust `KioskContent`
-        linked into the binary. In v1 the kiosk content is in-process only, so
-        leaving this null is correct; it is rendered into config.json when set
+        separate program in any language rather than in-process content.
+        In v1 the kiosk content arrives over the display socket (cksk speaks it),
+        so leaving this null is correct; it is rendered into config.json when set
         so a host can declare its intended dashboard ahead of the transport
-        landing (see experiments/README.md #003). A failed content command
-        falls that output back to the lock screen (KIOSK-2).
+        landing (open question #003 in the product's experiments ledger,
+        corbet-labs/clck). A failed content command
+        falls that output back to the lock screen (product KIOSK-2).
       '';
     };
 
@@ -65,7 +81,8 @@ in
         `security.pam.services.<name>` on the host -- register it with this
         repo's own `nixosModules.pam` (`nixlock.pam.enable`, whose `service`
         defaults to the same "nixlock"). A name with no matching service fails
-        closed, naming itself (BEHAVIORS.md AUTH-3).
+        closed, naming itself (product AUTH-3, specified in corbet-labs/clck
+        BEHAVIORS.md).
       '';
     };
 
@@ -125,10 +142,10 @@ in
 
   config = lib.mkIf cfg.enable (lib.mkMerge [
     {
-      # The binary on PATH -- this is nixlock's OWN build, resolved through the
-      # consumer's overlay, the same way nixnet defaults `package` to its own
-      # derivation. swayidle, `pkill`, and a compositor keybind all invoke it by
-      # the bare name `nixlock`.
+      # The binary on PATH -- supplied from outside (an AUR wrapper in production).
+      # swayidle, `pkill`, and a compositor keybind all invoke it by a bare name;
+      # that name stays `nixlock` until the binary-rename deploy step lands (the
+      # module default below follows the deployed binary, not the product name).
       home.packages = [ cfg.package ];
 
       # The value channel swayidle cannot reach (see the header). Keys match the
@@ -136,7 +153,7 @@ in
       # kiosk_command. `username` is intentionally omitted -- the binary derives
       # the current user itself, and pinning it here would be a value this
       # module has no business asserting.
-      xdg.configFile."nixlock/config.json".text = builtins.toJSON (
+      xdg.configFile."clck/config.json".text = builtins.toJSON (
         {
           kiosk_outputs = cfg.kioskOutputs;
           pam_service = cfg.pamService;

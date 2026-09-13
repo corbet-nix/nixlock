@@ -18,6 +18,3 @@ mode = "list"
 kind = "nix"
 mode = "all-systems"
 
-[checks.package]
-kind = "commands"
-commands = [["nix", "build", "--no-link", "--no-update-lock-file", ".#nixlock"]]

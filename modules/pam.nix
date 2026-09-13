@@ -13,9 +13,9 @@
 # auditable: the service a lock screen authenticates against is named after the
 # lock screen, and a host operator can read exactly what policy the lock uses.
 #
-# This is the whole NixOS-plane surface of nixlock. Everything else the fleet
+# This is the whole NixOS-plane surface of the locker. Everything else the fleet
 # needs -- the binary on PATH, the per-host config.json, the idle/lock command
-# wiring -- is the home-manager module (home/locker.nix); the two pair by the
+# wiring -- is the home-manager module (home/lock.nix); the two pair by the
 # shared service NAME (`service` here, `pamService` there, both defaulting to
 # "nixlock"), never by a flake input.
 { lib, config, ... }:
@@ -38,7 +38,7 @@ in
         is also "nixlock") and the default binary's `pam_service` config key: a
         locker that opens a PAM handle for a service name no
         `security.pam.services.<name>` defines fails closed, naming the missing
-        service (BEHAVIORS.md AUTH-3) -- it never silently falls back to
+        service (product AUTH-3, specified in corbet-labs/clck BEHAVIORS.md) -- it never silently falls back to
         `login` or `other`. Override only to run more than one
         differently-configured nixlock service on a single host.
       '';
