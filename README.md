@@ -1,4 +1,4 @@
-# nixlock
+# clck nix wiring
 
 Thin nix wiring for the clck Wayland session locker: a home-manager module for
 the idle/lock command plus per-host config, and a NixOS module for its PAM
@@ -11,24 +11,24 @@ nothing.
 
 ```nix
 {
-  inputs.nixlock.url = "github:julian-corbet/nixlock-corbet-ch";
+  inputs.clck.url = "github:julian-corbet/nixlock-corbet-ch";
 }
 # home configuration:
-imports = [ inputs.nixlock.homeManagerModules.default ];
+imports = [ inputs.clck.homeManagerModules.default ];
 
-nixlock = {
+clck = {
   enable = true;
   package = pkgs.clck-bin;          # supplied from outside, e.g. an AUR wrapper
   kioskOutputs = [ "DP-3" ];        # this screen stays a live dashboard
-  pamService   = "nixlock";         # matches the NixOS module below
+  pamService   = "nixlock";         # permanent wire name, matches the NixOS module below
 };
 ```
 
 and the matching PAM service on the NixOS side:
 
 ```nix
-imports = [ inputs.nixlock.nixosModules.pam ];
-nixlock.pam.enable = true;          # registers security.pam.services.nixlock
+imports = [ inputs.clck.nixosModules.pam ];
+clck.pam.enable = true;             # registers security.pam.services.nixlock
 ```
 
 The home module puts the package on PATH, renders
@@ -45,7 +45,7 @@ because swayidle only ever appends `-f`.
   `SESSION-*`, `COMPAT-*`). Review that file instead of any code here when the
   question is "what is this allowed to do."
 - This repo: `home/lock.nix` (options + config render + idle/lock wiring),
-  `modules/pam.nix` (the `nixlock` PAM service), `checks/default.nix`
+  `modules/pam.nix` (the `nixlock`-named PAM service), `checks/default.nix`
   (fail-closed eval assertions: the service appears when enabled, absent when
   not).
 

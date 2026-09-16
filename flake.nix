@@ -35,7 +35,7 @@
       homeManagerModules.lock = ./home/lock.nix;
       homeManagerModules.default = self.homeManagerModules.lock;
 
-      # The one NixOS-plane concern: the `nixlock` PAM service the unprivileged
+      # The one NixOS-plane concern: the `nixlock`-named PAM service the unprivileged
       # locker authenticates the current user against (unix_chkpwd does the
       # privileged shadow read; see the module's own header). A separate module
       # with no `.default` -- it is a different plane from the home-manager

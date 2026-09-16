@@ -1,6 +1,6 @@
-# nixlock's PAM service, on the NixOS plane.
+# clck's PAM service, on the NixOS plane.
 #
-# THE PRIVILEGE MODEL, in one paragraph. nixlock runs entirely UNPRIVILEGED: it
+# THE PRIVILEGE MODEL, in one paragraph. clck runs entirely UNPRIVILEGED: it
 # is an ordinary Wayland client with no setuid bit and no capabilities. It
 # cannot read /etc/shadow and never tries to. Authentication goes through PAM's
 # pam_unix auth+account stack, and the ONE privileged step -- reading the shadow
@@ -8,10 +8,12 @@
 # helper pam_unix execs for exactly this and which every other PAM consumer on
 # the host already relies on. So the code that runs as root is unix_chkpwd
 # (audited, shared, tiny), never the locker painting pixels next to an
-# unlocked-looking screen. Giving nixlock its OWN named PAM service rather than
+# unlocked-looking screen. Giving clck its OWN named PAM service rather than
 # borrowing `login` or `swaylock` is what makes that boundary declarable and
-# auditable: the service a lock screen authenticates against is named after the
-# lock screen, and a host operator can read exactly what policy the lock uses.
+# auditable: the service a lock screen authenticates against is a fixed name
+# the host operator can read exactly what policy the lock uses. That name stays
+# "nixlock" -- the permanent wire name shared with the display socket, never
+# renamed with the binary.
 #
 # This is the whole NixOS-plane surface of the locker. Everything else the fleet
 # needs -- the binary on PATH, the per-host config.json, the idle/lock command
@@ -20,12 +22,12 @@
 # "nixlock"), never by a flake input.
 { lib, config, ... }:
 let
-  cfg = config.nixlock.pam;
+  cfg = config.clck.pam;
 in
 {
-  options.nixlock.pam = {
+  options.clck.pam = {
     enable = lib.mkEnableOption ''
-      the `nixlock` PAM service -- a plain unix auth+account stack the
+      the locker PAM service -- a plain unix auth+account stack the
       unprivileged locker authenticates the current user against
     '';
 
@@ -34,13 +36,13 @@ in
       default = "nixlock";
       description = ''
         The PAM service name to register under `security.pam.services`. It MUST
-        match the home-manager locker's `nixlock.pamService` (whose own default
+        match the home-manager locker's `clck.pamService` (whose own default
         is also "nixlock") and the default binary's `pam_service` config key: a
         locker that opens a PAM handle for a service name no
         `security.pam.services.<name>` defines fails closed, naming the missing
         service (product AUTH-3, specified in corbet-labs/clck BEHAVIORS.md) -- it never silently falls back to
         `login` or `other`. Override only to run more than one
-        differently-configured nixlock service on a single host.
+        differently-configured clck service on a single host.
       '';
     };
   };

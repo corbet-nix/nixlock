@@ -1,7 +1,7 @@
-# Eval-time checks on nixlock's Nix modules -- the render-time assertions that
+# Eval-time checks on the locker's Nix modules -- the render-time assertions that
 # `nix flake check` alone never makes (it confirms a `*Modules` entry IS a
 # module, then never evaluates it). Both directions on the one derivation that
-# matters on the NixOS plane: enabling `nixlock.pam.enable` MUST register a
+# matters on the NixOS plane: enabling `clck.pam.enable` MUST register a
 # `security.pam.services.nixlock` service, and leaving it off MUST NOT. That is
 # the fail-closed guarantee the product's AUTH-3 depends on -- a lock that opens
 # a PAM handle for a service the host never defined must deny, not admit --
@@ -29,7 +29,7 @@ let
     modules = [ ../modules/pam.nix extra ];
   }).config;
 
-  enabled = evalPam { nixlock.pam.enable = true; };
+  enabled = evalPam { clck.pam.enable = true; };
   disabled = evalPam { };
 
   hasService = c: c.security.pam.services ? nixlock;
@@ -42,8 +42,8 @@ let
   failures = lib.filter (a: !a.ok) assertions;
 in
 {
-  eval-checks = pkgs.runCommand "nixlock-eval-checks" { }
+  eval-checks = pkgs.runCommand "clck-eval-checks" { }
     (if failures == [ ]
-    then "echo 'nixlock module eval checks passed (${toString (lib.length assertions)})' > $out"
-    else throw "nixlock eval checks failed: ${toString (map (a: a.name) failures)}");
+    then "echo 'clck module eval checks passed (${toString (lib.length assertions)})' > $out"
+    else throw "clck eval checks failed: ${toString (map (a: a.name) failures)}");
 }

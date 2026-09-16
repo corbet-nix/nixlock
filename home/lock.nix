@@ -21,15 +21,15 @@
 # here. Everything in this file is either a neutral default or an example
 # (`DP-3`, `cksk`); nothing names a real host, output, or command.
 #
-# Filename note (docs/module-layout.md in infra): this file fills `nixlock.*` and
-# is named for the lock role it wires, mirroring how a host's own `nixlock.nix`
-# is named for the flake it consumes. The option namespace is unchanged.
+# Filename note (docs/module-layout.md in infra): this file fills `clck.*` and
+# is named for the lock role it wires, mirroring how a host's own `clck.nix`
+# is named for the flake it consumes.
 { lib, config, ... }:
 let
-  cfg = config.nixlock;
+  cfg = config.clck;
 in
 {
-  options.nixlock = {
+  options.clck = {
     enable = lib.mkEnableOption "clck as this session's screen locker";
 
     package = lib.mkOption {
@@ -50,7 +50,7 @@ in
         corbet-labs/clck BEHAVIORS.md). These are wlroots connector names -- `DP-3`, `HDMI-A-1`, `eDP-1` -- the same spelling a
         compositor uses, and a fact about the socket on this host, so they are
         declared per host (a sibling project such as nixdisplay is where those
-        names are catalogued; nixlock only consumes the string, with no flake
+        names are catalogued; clck only consumes the string, with no flake
         input edge). Empty means every output is a lock screen -- a plain
         full-lock with no kiosk role, which is the swaylock-equivalent baseline.
       '';
@@ -79,8 +79,9 @@ in
       description = ''
         The PAM service the locker authenticates against. Must match a
         `security.pam.services.<name>` on the host -- register it with this
-        repo's own `nixosModules.pam` (`nixlock.pam.enable`, whose `service`
-        defaults to the same "nixlock"). A name with no matching service fails
+        repo's own `nixosModules.pam` (`clck.pam.enable`, whose `service`
+        defaults to "nixlock", the permanent wire name shared with the display
+        socket). A name with no matching service fails
         closed, naming itself (product AUTH-3, specified in corbet-labs/clck
         BEHAVIORS.md).
       '';
@@ -103,12 +104,12 @@ in
       default = true;
       description = ''
         Whether to set the session's shared idle/lock command to the bare name
-        `nixlock`. Default true, which is the fleet path: the session layer
-        (nixdesktop) assembles swayidle as `nixlock -f` and re-shows the
-        indicator with `pkill -USR1 nixlock`, both of which need the bare
+        `clck`. Default true, which is the fleet path: the session layer
+        (nixdesktop) assembles swayidle as `clck -f` and re-shows the
+        indicator with `pkill -USR1 clck`, both of which need the bare
         process name (COMPAT-1). This WRITES `nixdesktop.session.idleAndLock.
         lockCommand`, so it requires that module to be composed into the same
-        home-manager evaluation; a consumer who runs nixlock standalone (no
+        home-manager evaluation; a consumer who runs clck standalone (no
         nixdesktop session layer, wiring swayidle by hand) sets this to false to
         avoid defining an option that then does not exist.
       '';
@@ -144,8 +145,7 @@ in
     {
       # The binary on PATH -- supplied from outside (an AUR wrapper in production).
       # swayidle, `pkill`, and a compositor keybind all invoke it by a bare name;
-      # that name stays `nixlock` until the binary-rename deploy step lands (the
-      # module default below follows the deployed binary, not the product name).
+      # that name is `clck`, the single product name.
       home.packages = [ cfg.package ];
 
       # The value channel swayidle cannot reach (see the header). Keys match the
@@ -165,12 +165,12 @@ in
       );
     }
 
-    # The session wiring, guarded so nixlock does not force nixdesktop on a
+    # The session wiring, guarded so clck does not force nixdesktop on a
     # standalone consumer (see `wireLockCommand`). `mkDefault` so a host that
     # deliberately runs some other locker for one session can still override the
     # command without a conflict.
     (lib.mkIf cfg.wireLockCommand (lib.mkMerge [
-      { nixdesktop.session.idleAndLock.lockCommand = lib.mkDefault "nixlock"; }
+      { nixdesktop.session.idleAndLock.lockCommand = lib.mkDefault "clck"; }
 
       # Only touch the timeouts when the consumer actually stated one here --
       # otherwise nixdesktop's own idle policy defaults stand (no silent
