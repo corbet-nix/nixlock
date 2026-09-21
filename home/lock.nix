@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # clck on the home-manager plane: put the locker on PATH, render its per-host
 # config.json, and wire it in as the session's idle/lock command.
 #

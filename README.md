@@ -11,7 +11,7 @@ nothing.
 
 ```nix
 {
-  inputs.clck.url = "github:julian-corbet/nixlock-corbet-ch";
+  inputs.clck.url = "github:corbet-nix/nixlock-corbet-ch";
 }
 # home configuration:
 imports = [ inputs.clck.homeManagerModules.default ];
@@ -49,6 +49,6 @@ because swayidle only ever appends `-f`.
   (fail-closed eval assertions: the service appears when enabled, absent when
   not).
 
-## License
+## Licence
 
-MIT.
+Outbound licence is `MIT OR Apache-2.0`. See `LICENSE-MIT` and `LICENSE-APACHE`; every source file carries `SPDX-License-Identifier: MIT OR Apache-2.0`.

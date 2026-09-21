@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # clck's PAM service, on the NixOS plane.
 #
 # THE PRIVILEGE MODEL, in one paragraph. clck runs entirely UNPRIVILEGED: it

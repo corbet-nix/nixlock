@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 {
   description = "Thin nix wiring for the clck Wayland session locker (built and released from corbet-labs/clck): a home-manager module for the idle/lock command plus per-host config, and a NixOS module for its PAM service.";
 

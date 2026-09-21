@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # Eval-time checks on the locker's Nix modules -- the render-time assertions that
 # `nix flake check` alone never makes (it confirms a `*Modules` entry IS a
 # module, then never evaluates it). Both directions on the one derivation that
