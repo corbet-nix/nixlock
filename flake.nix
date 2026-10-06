@@ -6,7 +6,8 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   };
 
-  outputs = { self, nixpkgs }:
+  outputs =
+    { self, nixpkgs }:
     let
       lib = nixpkgs.lib;
       # x86_64-linux only, and narrow ON PURPOSE. Declaring aarch64 here made CI a lie waiting to
@@ -53,12 +54,14 @@
       # (unit tests, wire protocol, headless acceptance) lives in its product
       # repository corbet-labs/clck and runs in cargo CI there; this repo
       # asserts wiring only. CI runs both halves -- see .github/workflows/ci.yml.
-      checks = forAllSystems (system:
+      checks = forAllSystems (
+        system:
         import ./checks {
           pkgs = pkgsFor system;
           nixpkgs = nixpkgs.outPath;
-        });
+        }
+      );
 
-      formatter = forAllSystems (system: (pkgsFor system).nixpkgs-fmt);
+      formatter = forAllSystems (system: (pkgsFor system).nixfmt-rfc-style);
     };
 }

@@ -142,46 +142,50 @@ in
     };
   };
 
-  config = lib.mkIf cfg.enable (lib.mkMerge [
-    {
-      # The binary on PATH -- supplied from outside (an AUR wrapper in production).
-      # swayidle, `pkill`, and a compositor keybind all invoke it by a bare name;
-      # that name is `clck`, the single product name.
-      home.packages = [ cfg.package ];
+  config = lib.mkIf cfg.enable (
+    lib.mkMerge [
+      {
+        # The binary on PATH -- supplied from outside (an AUR wrapper in production).
+        # swayidle, `pkill`, and a compositor keybind all invoke it by a bare name;
+        # that name is `clck`, the single product name.
+        home.packages = [ cfg.package ];
 
-      # The value channel swayidle cannot reach (see the header). Keys match the
-      # default binary's Config: kiosk_outputs, pam_service, and (only when set)
-      # kiosk_command. `username` is intentionally omitted -- the binary derives
-      # the current user itself, and pinning it here would be a value this
-      # module has no business asserting.
-      xdg.configFile."clck/config.json".text = builtins.toJSON (
-        {
-          kiosk_outputs = cfg.kioskOutputs;
-          pam_service = cfg.pamService;
-          debug = cfg.debug;
-        }
-        // lib.optionalAttrs (cfg.kioskCommand != null) {
-          kiosk_command = cfg.kioskCommand;
-        }
-      );
-    }
+        # The value channel swayidle cannot reach (see the header). Keys match the
+        # default binary's Config: kiosk_outputs, pam_service, and (only when set)
+        # kiosk_command. `username` is intentionally omitted -- the binary derives
+        # the current user itself, and pinning it here would be a value this
+        # module has no business asserting.
+        xdg.configFile."clck/config.json".text = builtins.toJSON (
+          {
+            kiosk_outputs = cfg.kioskOutputs;
+            pam_service = cfg.pamService;
+            debug = cfg.debug;
+          }
+          // lib.optionalAttrs (cfg.kioskCommand != null) {
+            kiosk_command = cfg.kioskCommand;
+          }
+        );
+      }
 
-    # The session wiring, guarded so clck does not force nixdesktop on a
-    # standalone consumer (see `wireLockCommand`). `mkDefault` so a host that
-    # deliberately runs some other locker for one session can still override the
-    # command without a conflict.
-    (lib.mkIf cfg.wireLockCommand (lib.mkMerge [
-      { nixdesktop.session.idleAndLock.lockCommand = lib.mkDefault "clck"; }
+      # The session wiring, guarded so clck does not force nixdesktop on a
+      # standalone consumer (see `wireLockCommand`). `mkDefault` so a host that
+      # deliberately runs some other locker for one session can still override the
+      # command without a conflict.
+      (lib.mkIf cfg.wireLockCommand (
+        lib.mkMerge [
+          { nixdesktop.session.idleAndLock.lockCommand = lib.mkDefault "clck"; }
 
-      # Only touch the timeouts when the consumer actually stated one here --
-      # otherwise nixdesktop's own idle policy defaults stand (no silent
-      # override of the host's power/lock behaviour from the locker module).
-      (lib.mkIf (cfg.lockAfterSeconds != null) {
-        nixdesktop.session.idleAndLock.lockAfterSeconds = cfg.lockAfterSeconds;
-      })
-      (lib.mkIf (cfg.suspendAfterSeconds != null) {
-        nixdesktop.session.idleAndLock.suspendAfterSeconds = cfg.suspendAfterSeconds;
-      })
-    ]))
-  ]);
+          # Only touch the timeouts when the consumer actually stated one here --
+          # otherwise nixdesktop's own idle policy defaults stand (no silent
+          # override of the host's power/lock behaviour from the locker module).
+          (lib.mkIf (cfg.lockAfterSeconds != null) {
+            nixdesktop.session.idleAndLock.lockAfterSeconds = cfg.lockAfterSeconds;
+          })
+          (lib.mkIf (cfg.suspendAfterSeconds != null) {
+            nixdesktop.session.idleAndLock.suspendAfterSeconds = cfg.suspendAfterSeconds;
+          })
+        ]
+      ))
+    ]
+  );
 }

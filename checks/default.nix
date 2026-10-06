@@ -25,10 +25,15 @@ let
   # eval-config.nix is nixpkgs' own supported entry point for evaluating a
   # NixOS configuration outside a full system build. We only ever read one
   # option off `config`, so nothing forces a bootloader or fileSystems.
-  evalPam = extra: (import (nixpkgs + "/nixos/lib/eval-config.nix") {
-    inherit system;
-    modules = [ ../modules/pam.nix extra ];
-  }).config;
+  evalPam =
+    extra:
+    (import (nixpkgs + "/nixos/lib/eval-config.nix") {
+      inherit system;
+      modules = [
+        ../modules/pam.nix
+        extra
+      ];
+    }).config;
 
   enabled = evalPam { clck.pam.enable = true; };
   disabled = evalPam { };
@@ -36,15 +41,23 @@ let
   hasService = c: c.security.pam.services ? nixlock;
 
   assertions = [
-    { name = "pam-service-present-when-enabled"; ok = hasService enabled; }
-    { name = "pam-service-absent-when-disabled"; ok = !(hasService disabled); }
+    {
+      name = "pam-service-present-when-enabled";
+      ok = hasService enabled;
+    }
+    {
+      name = "pam-service-absent-when-disabled";
+      ok = !(hasService disabled);
+    }
   ];
 
   failures = lib.filter (a: !a.ok) assertions;
 in
 {
-  eval-checks = pkgs.runCommand "clck-eval-checks" { }
-    (if failures == [ ]
-    then "echo 'clck module eval checks passed (${toString (lib.length assertions)})' > $out"
-    else throw "clck eval checks failed: ${toString (map (a: a.name) failures)}");
+  eval-checks = pkgs.runCommand "clck-eval-checks" { } (
+    if failures == [ ] then
+      "echo 'clck module eval checks passed (${toString (lib.length assertions)})' > $out"
+    else
+      throw "clck eval checks failed: ${toString (map (a: a.name) failures)}"
+  );
 }
