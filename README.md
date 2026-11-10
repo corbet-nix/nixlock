@@ -21,6 +21,7 @@ clck = {
   package = pkgs.clck-bin;          # supplied from outside, e.g. an AUR wrapper
   kioskOutputs = [ "DP-3" ];        # this screen stays a live dashboard
   pamService   = "nixlock";         # permanent wire name, matches the NixOS module below
+  # fingerprintPamService = "clck-fingerprint";  # optional: tried in parallel with the password
 };
 ```
 

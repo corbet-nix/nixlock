@@ -88,6 +88,23 @@ in
       '';
     };
 
+    fingerprintPamService = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "clck-fingerprint";
+      description = ''
+        OPTIONAL: a PAM service the locker tries IN PARALLEL with the password,
+        for a fingerprint reader (product SESSION-2, specified in
+        corbet-labs/clck BEHAVIORS.md). It must be a dedicated service that
+        nothing else includes -- typically one line,
+        `auth required pam_fprintd.so max-tries=1 timeout=30` -- declared by the
+        host's own system plane; this module never writes /etc/pam.d. null, the
+        default, renders nothing: the locker is password-only and its
+        config.json is unchanged. The password always works either way; a
+        missing or malformed service leaves the locker password-only.
+      '';
+    };
+
     debug = lib.mkOption {
       type = lib.types.bool;
       default = false;
@@ -152,7 +169,8 @@ in
 
         # The value channel swayidle cannot reach (see the header). Keys match the
         # default binary's Config: kiosk_outputs, pam_service, and (only when set)
-        # kiosk_command. `username` is intentionally omitted -- the binary derives
+        # kiosk_command and fingerprint_pam_service -- "only when set" keeps every
+        # host that does not opt in byte-for-byte unchanged. `username` is intentionally omitted -- the binary derives
         # the current user itself, and pinning it here would be a value this
         # module has no business asserting.
         xdg.configFile."clck/config.json".text = builtins.toJSON (
@@ -163,6 +181,9 @@ in
           }
           // lib.optionalAttrs (cfg.kioskCommand != null) {
             kiosk_command = cfg.kioskCommand;
+          }
+          // lib.optionalAttrs (cfg.fingerprintPamService != null) {
+            fingerprint_pam_service = cfg.fingerprintPamService;
           }
         );
       }
