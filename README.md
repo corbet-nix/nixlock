@@ -1,5 +1,9 @@
 # clck nix wiring
 
+<!-- ccid:security:begin (rendered by ccid render; do not edit by hand) -->
+**Security and dependencies:** kept up to date automatically (Renovate, with OSV vulnerability alerts); updates are merged when their tests pass. See the [security policy](SECURITY.md).
+<!-- ccid:security:end -->
+
 Thin nix wiring for the clck Wayland session locker: a home-manager module for
 the idle/lock command plus per-host config, and a NixOS module for its PAM
 service. The locker itself -- lock screens, kiosk outputs, PAM auth, display
