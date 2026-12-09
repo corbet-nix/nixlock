@@ -10,8 +10,8 @@ installs a supplied `clck` package, renders the locker's per-host
 `config.json`, and optionally sets the session idle/lock command, and a NixOS
 module that registers the PAM service the unprivileged locker authenticates
 against. The locker itself -- lock screens, kiosk outputs, the display socket,
-authentication -- is built and released from its product repository
-`corbet-labs/clck`. This repository contains no locker source and declares no
+authentication -- is built and released from its own product repository.
+This repository contains no locker source and declares no
 `packages` output.
 
 ## Flake outputs
@@ -137,7 +137,7 @@ by hand sets `clck.wireLockCommand = false`.
   consumes the strings; it has no flake input edge to a repository that
   catalogues them.
 - The locker binary, its behaviour contract (`BEHAVIORS.md`) and its own tests
-  live in the product repository `corbet-labs/clck`; this repository has no
+  live in the locker's own product repository; this repository has no
   flake input edge to it.
 
 ## Checks and tests
