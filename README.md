@@ -1,58 +1,178 @@
-# clck nix wiring
+# nixlock
 
 <!-- ccid:security:begin (rendered by ccid render; do not edit by hand) -->
 **Security and dependencies:** watched by Renovate (with OSV vulnerability alerts); an update is merged only when its tests pass. See the [security policy](SECURITY.md).
 <!-- ccid:security:end -->
 
-Thin nix wiring for the clck Wayland session locker: a home-manager module for
-the idle/lock command plus per-host config, and a NixOS module for its PAM
-service. The locker itself -- lock screens, kiosk outputs, PAM auth, display
-socket server -- is built and released from its own product repository,
-[corbet-labs/clck](https://github.com/corbet-labs/clck). This repo builds
-nothing.
+Nix wiring for the `clck` Wayland session locker, one concern in the `nix*`
+fleet of repositories. The repository provides a home-manager module that
+installs a supplied `clck` package, renders the locker's per-host
+`config.json`, and optionally sets the session idle/lock command, and a NixOS
+module that registers the PAM service the unprivileged locker authenticates
+against. The locker itself -- lock screens, kiosk outputs, the display socket,
+authentication -- is built and released from its product repository
+`corbet-labs/clck`. This repository contains no locker source and declares no
+`packages` output.
 
-## Quickstart
+## Flake outputs
+
+| Output | Value |
+| --- | --- |
+| `homeManagerModules.lock` | `home/lock.nix`, the home-manager locker module. |
+| `homeManagerModules.default` | Alias of `homeManagerModules.lock`. |
+| `nixosModules.pam` | `modules/pam.nix`, the NixOS PAM module. |
+| `checks.x86_64-linux.eval-checks` | Evaluation assertions from `checks/default.nix`. |
+| `formatter.x86_64-linux` | `nixfmt-rfc-style`. |
+
+`supportedSystems` contains only `x86_64-linux`. The flake declares no
+`packages`, `lib`, `apps`, `devShells` or `overlays` outputs.
+
+## Options
+
+### Home-manager module (`home/lock.nix`, namespace `clck`)
+
+| Option | Type | Default | Purpose |
+| --- | --- | --- | --- |
+| `clck.enable` | boolean | `false` | Enable the locker wiring. |
+| `clck.package` | package | none (required) | The `clck` derivation to install; supplied from outside this repository. |
+| `clck.kioskOutputs` | list of strings | `[ ]` | Connector names that stay live dashboards; empty means every output is a lock screen. |
+| `clck.kioskCommand` | null or list of strings | `null` | Planned out-of-process kiosk content argv; rendered as `kiosk_command` only when set. |
+| `clck.pamService` | string | `"nixlock"` | PAM service the locker authenticates against; rendered as `pam_service`. |
+| `clck.fingerprintPamService` | null or string | `null` | Optional second PAM service tried in parallel; rendered only when set. |
+| `clck.debug` | boolean | `false` | Emit credential-blind lifecycle and PAM result events to stderr; rendered as `debug`. |
+| `clck.wireLockCommand` | boolean | `true` | Set `nixdesktop.session.idleAndLock.lockCommand` to `clck`. |
+| `clck.lockAfterSeconds` | null or positive integer | `null` | Forward an idle-to-lock timeout to `nixdesktop`; used only when `wireLockCommand` is true. |
+| `clck.suspendAfterSeconds` | null or positive integer | `null` | Forward an idle-to-suspend timeout to `nixdesktop`; used only when `wireLockCommand` is true. |
+
+With `clck.enable = true` the module:
+
+- adds `clck.package` to `home.packages`;
+- writes `$XDG_CONFIG_HOME/clck/config.json` with the keys `kiosk_outputs`,
+  `pam_service` and `debug`, plus `kiosk_command` and
+  `fingerprint_pam_service` when those options are non-null;
+- when `clck.wireLockCommand` is true (the default), sets
+  `nixdesktop.session.idleAndLock.lockCommand` to `mkDefault "clck"`, and sets
+  `nixdesktop.session.idleAndLock.lockAfterSeconds` or
+  `suspendAfterSeconds` only when the corresponding option is non-null.
+
+### NixOS module (`modules/pam.nix`, namespace `clck.pam`)
+
+| Option | Type | Default | Purpose |
+| --- | --- | --- | --- |
+| `clck.pam.enable` | boolean | `false` | Register the locker's PAM service. |
+| `clck.pam.service` | string | `"nixlock"` | Name to register under `security.pam.services`; must match `clck.pamService`. |
+
+With `clck.pam.enable = true` the module sets
+`security.pam.services.<service> = { unixAuth = true; startSession = false; }`.
+`pam_unix` performs the password check through the setuid `unix_chkpwd` helper;
+the locker itself runs unprivileged and never reads `/etc/shadow`. The service
+has no password stack and no second factor.
+
+## Usage
+
+Add the flake as an input:
 
 ```nix
 {
-  inputs.clck.url = "github:corbet-nix/nixlock-corbet-ch";
+  inputs.nixlock.url = "git+https://git.corbet.ch/corbet-nix/nixlock-corbet-ch.git";
 }
-# home configuration:
-imports = [ inputs.clck.homeManagerModules.default ];
-
-clck = {
-  enable = true;
-  package = pkgs.clck-bin;          # supplied from outside, e.g. an AUR wrapper
-  kioskOutputs = [ "DP-3" ];        # this screen stays a live dashboard
-  pamService   = "nixlock";         # permanent wire name, matches the NixOS module below
-  # fingerprintPamService = "clck-fingerprint";  # optional: tried in parallel with the password
-};
 ```
 
-and the matching PAM service on the NixOS side:
+Home-manager side. `clck.package` has no default, so a derivation providing
+the `clck` binary must be supplied:
 
 ```nix
-imports = [ inputs.clck.nixosModules.pam ];
-clck.pam.enable = true;             # registers security.pam.services.nixlock
+{ inputs, ... }:
+let
+  # A derivation providing the clck binary, built outside this repository.
+  clckPackage = myClckPackage;
+in
+{
+  imports = [ inputs.nixlock.homeManagerModules.default ];
+
+  clck = {
+    enable = true;
+    package = clckPackage;
+    kioskOutputs = [ "DP-3" ];
+    pamService = "nixlock";
+    # fingerprintPamService = "clck-fingerprint";
+    # debug = true;
+    # Set to false when no nixdesktop session layer is present in this evaluation.
+    # wireLockCommand = false;
+  };
+}
 ```
 
-The home module puts the package on PATH, renders
-`$XDG_CONFIG_HOME/clck/config.json` from those options, and points the
-session's idle/lock command at the bare locker name -- so swayidle locks with
-`<name> -f` and nothing else changes. Per-host values live in `config.json`
-because swayidle only ever appends `-f`.
+Matching NixOS side:
 
-## What lives where
+```nix
+{ inputs, ... }:
+{
+  imports = [ inputs.nixlock.nixosModules.pam ];
 
-- Product (locker, auth, kiosk socket, behavior contract): corbet-labs/clck,
-  specified in its
-  [`BEHAVIORS.md`](https://github.com/corbet-labs/clck/blob/main/BEHAVIORS.md) (`LOCK-*`, `KIOSK-*`, `DISPLAY-*`, `AUTH-*`,
-  `SESSION-*`, `COMPAT-*`). Review that file instead of any code here when the
-  question is "what is this allowed to do."
-- This repo: `home/lock.nix` (options + config render + idle/lock wiring),
-  `modules/pam.nix` (the `nixlock`-named PAM service), `checks/default.nix`
-  (fail-closed eval assertions: the service appears when enabled, absent when
-  not).
+  clck.pam = {
+    enable = true;
+    service = "nixlock"; # must equal clck.pamService on the home side
+  };
+}
+```
+
+The default `clck.wireLockCommand = true` writes the option
+`nixdesktop.session.idleAndLock.lockCommand`. That option must exist in the
+same home-manager evaluation, which means `nixdesktop` must be composed there.
+A consumer that runs the locker without `nixdesktop` and wires its idle daemon
+by hand sets `clck.wireLockCommand = false`.
+
+## Integration with sibling repositories
+
+- This flake's only input is `nixpkgs` (`nixos-unstable`). It takes no `nix*`
+  family repository as a flake input.
+- No sibling `nix*` repository lists this repository as a flake input.
+- The home-manager module couples to `nixdesktop` by option value
+  (`nixdesktop.session.idleAndLock.*`), not by a flake input edge.
+- The two modules in this repository couple by option value: `clck.pamService`
+  on the home side and `clck.pam.service` on the NixOS side both default to
+  `"nixlock"`, and both must name the same service.
+- `clck.kioskOutputs` values are connector names of the host. The module only
+  consumes the strings; it has no flake input edge to a repository that
+  catalogues them.
+- The locker binary, its behaviour contract (`BEHAVIORS.md`) and its own tests
+  live in the product repository `corbet-labs/clck`; this repository has no
+  flake input edge to it.
+
+## Checks and tests
+
+The flake exports one check per system, `checks.x86_64-linux.eval-checks`, built
+by `checks/default.nix`. It evaluates a NixOS configuration with
+`nixpkgs`' `nixos/lib/eval-config.nix`, importing `modules/pam.nix`, and asserts
+two rendered facts:
+
+| Assertion | Verifies |
+| --- | --- |
+| `pam-service-present-when-enabled` | `security.pam.services.nixlock` exists when `clck.pam.enable = true`. |
+| `pam-service-absent-when-disabled` | `security.pam.services.nixlock` does not exist when the module is not enabled. |
+
+The check writes a marker file when both assertions hold and throws when either
+fails. It covers only the NixOS module; the home-manager module needs the
+home-manager module system, which this flake does not input, so its rendered
+`config.json` is not evaluated here.
+
+Local runs are described by the flake, not performed by this document:
+
+```sh
+nix flake check
+# or, for the single check:
+nix build .#checks.x86_64-linux.eval-checks
+```
+
+CI is configured in `.ci/ccid.toml`, run through the Forgejo Actions adapter
+`.forgejo/workflows/ci.yml`, and executed by `.ci/run-cached.sh`. The `verify`
+job selects the `native`, `list` and `all-systems` check selections;
+`.ci/ccid.toml` also defines an `eval` selection, which `run-cached.sh` accepts
+in the selection list. The script runs `ccid render --check`, checks
+`nix flake metadata --no-update-lock-file`, then runs `ccid cached --check` for
+each selected check and asserts that each result file is non-empty. Results are
+reused by content key across runs.
 
 ## Licence
 
