@@ -18,13 +18,13 @@
 # MECHANISM PUBLIC, VALUES PRIVATE. This module is the mechanism: it knows HOW
 # to render the config and HOW to hand the lock command to the session. The
 # real values -- which physical connector is the kiosk, what dashboard command
-# feeds it -- are a host's own business and live in the private infra tree, not
-# here. Everything in this file is either a neutral default or an example
-# (`DP-3`, `cksk`); nothing names a real host, output, or command.
+# feeds it -- are a host's own business and live in that host's own private
+# configuration, not here. Everything in this file is either a neutral default or
+# an example (`DP-3`, `cksk`); nothing names a real host, output, or command.
 #
-# Filename note (docs/module-layout.md in infra): this file fills `clck.*` and
-# is named for the lock role it wires, mirroring how a host's own `clck.nix`
-# is named for the flake it consumes.
+# Filename note: this file fills `clck.*` and is named for the lock role it
+# wires, mirroring how a host's own `clck.nix` is named for the flake it
+# consumes.
 { lib, config, ... }:
 let
   cfg = config.clck;
