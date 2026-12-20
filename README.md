@@ -29,44 +29,46 @@ authentication -- is built and released from its own product repository,
 
 ## Options
 
-### Home-manager module (`home/lock.nix`, namespace `clck`)
+### Home-manager module (`home/lock.nix`, namespace `nixlock`)
 
 | Option | Type | Default | Purpose |
 | --- | --- | --- | --- |
-| `clck.enable` | boolean | `false` | Enable the locker wiring. |
-| `clck.package` | package | none (required) | The `clck` derivation to install; supplied from outside this repository. |
-| `clck.kioskOutputs` | list of strings | `[ ]` | Connector names that stay live dashboards; empty means every output is a lock screen. |
-| `clck.kioskCommand` | null or list of strings | `null` | Planned out-of-process kiosk content argv; rendered as `kiosk_command` only when set. |
-| `clck.pamService` | string | `"nixlock"` | PAM service the locker authenticates against; rendered as `pam_service`. |
-| `clck.fingerprintPamService` | null or string | `null` | Optional second PAM service tried in parallel; rendered only when set. |
-| `clck.debug` | boolean | `false` | Emit credential-blind lifecycle and PAM result events to stderr; rendered as `debug`. |
-| `clck.wireLockCommand` | boolean | `true` | Set `nixdesktop.session.idleAndLock.lockCommand` to `clck`. |
-| `clck.lockAfterSeconds` | null or positive integer | `null` | Forward an idle-to-lock timeout to `nixdesktop`; used only when `wireLockCommand` is true. |
-| `clck.suspendAfterSeconds` | null or positive integer | `null` | Forward an idle-to-suspend timeout to `nixdesktop`; used only when `wireLockCommand` is true. |
+| `nixlock.enable` | boolean | `false` | Enable the locker wiring. |
+| `nixlock.package` | package | none (required) | The `clck` derivation to install; supplied from outside this repository. |
+| `nixlock.kioskOutputs` | list of strings | `[ ]` | Connector names that stay live dashboards; empty means every output is a lock screen. |
+| `nixlock.kioskCommand` | null or list of strings | `null` | Planned out-of-process kiosk content argv; rendered as `kiosk_command` only when set. |
+| `nixlock.pamService` | string | `"nixlock"` | PAM service the locker authenticates against; rendered as `pam_service`. |
+| `nixlock.fingerprintPamService` | null or string | `null` | Optional second PAM service tried in parallel; rendered only when set. |
+| `nixlock.debug` | boolean | `false` | Emit credential-blind lifecycle and PAM result events to stderr; rendered as `debug`. |
+| `nixlock.wireLockCommand` | boolean | `true` | Set `nixdesktop.session.idleAndLock.lockCommand` to `clck`. |
+| `nixlock.lockAfterSeconds` | null or positive integer | `null` | Forward an idle-to-lock timeout to `nixdesktop`; used only when `wireLockCommand` is true. |
+| `nixlock.suspendAfterSeconds` | null or positive integer | `null` | Forward an idle-to-suspend timeout to `nixdesktop`; used only when `wireLockCommand` is true. |
 
-With `clck.enable = true` the module:
+With `nixlock.enable = true` the module:
 
-- adds `clck.package` to `home.packages`;
+- adds `nixlock.package` to `home.packages`;
 - writes `$XDG_CONFIG_HOME/clck/config.json` with the keys `kiosk_outputs`,
   `pam_service` and `debug`, plus `kiosk_command` and
   `fingerprint_pam_service` when those options are non-null;
-- when `clck.wireLockCommand` is true (the default), sets
+- when `nixlock.wireLockCommand` is true (the default), sets
   `nixdesktop.session.idleAndLock.lockCommand` to `mkDefault "clck"`, and sets
   `nixdesktop.session.idleAndLock.lockAfterSeconds` or
   `suspendAfterSeconds` only when the corresponding option is non-null.
 
-### NixOS module (`modules/pam.nix`, namespace `clck.pam`)
+### NixOS module (`modules/pam.nix`, namespace `nixlock.pam`)
 
 | Option | Type | Default | Purpose |
 | --- | --- | --- | --- |
-| `clck.pam.enable` | boolean | `false` | Register the locker's PAM service. |
-| `clck.pam.service` | string | `"nixlock"` | Name to register under `security.pam.services`; must match `clck.pamService`. |
+| `nixlock.pam.enable` | boolean | `false` | Register the locker's PAM service. |
+| `nixlock.pam.service` | string | `"nixlock"` | Name to register under `security.pam.services`; must match `nixlock.pamService`. |
 
-With `clck.pam.enable = true` the module sets
+With `nixlock.pam.enable = true` the module sets
 `security.pam.services.<service> = { unixAuth = true; startSession = false; }`.
 `pam_unix` performs the password check through the setuid `unix_chkpwd` helper;
 the locker itself runs unprivileged and never reads `/etc/shadow`. The service
 has no password stack and no second factor.
+
+The old paths `clck.*` and `clck.pam.*` still work and warn when used (via `lib.mkRenamedOptionModule`); please move to `nixlock.*` / `nixlock.pam.*`.
 
 ## Usage
 
@@ -78,7 +80,7 @@ Add the flake as an input:
 }
 ```
 
-Home-manager side. `clck.package` has no default, so a derivation providing
+Home-manager side. `nixlock.package` has no default, so a derivation providing
 the `clck` binary must be supplied:
 
 ```nix
@@ -90,7 +92,7 @@ in
 {
   imports = [ inputs.nixlock.homeManagerModules.default ];
 
-  clck = {
+  nixlock = {
     enable = true;
     package = clckPackage;
     kioskOutputs = [ "DP-3" ];
@@ -110,18 +112,18 @@ Matching NixOS side:
 {
   imports = [ inputs.nixlock.nixosModules.pam ];
 
-  clck.pam = {
+  nixlock.pam = {
     enable = true;
-    service = "nixlock"; # must equal clck.pamService on the home side
+    service = "nixlock"; # must equal nixlock.pamService on the home side
   };
 }
 ```
 
-The default `clck.wireLockCommand = true` writes the option
+The default `nixlock.wireLockCommand = true` writes the option
 `nixdesktop.session.idleAndLock.lockCommand`. That option must exist in the
 same home-manager evaluation, which means `nixdesktop` must be composed there.
 A consumer that runs the locker without `nixdesktop` and wires its idle daemon
-by hand sets `clck.wireLockCommand = false`.
+by hand sets `nixlock.wireLockCommand = false`.
 
 ## Integration with sibling repositories
 
@@ -130,10 +132,10 @@ by hand sets `clck.wireLockCommand = false`.
 - No sibling `nix*` repository lists this repository as a flake input.
 - The home-manager module couples to `nixdesktop` by option value
   (`nixdesktop.session.idleAndLock.*`), not by a flake input edge.
-- The two modules in this repository couple by option value: `clck.pamService`
-  on the home side and `clck.pam.service` on the NixOS side both default to
+- The two modules in this repository couple by option value: `nixlock.pamService`
+  on the home side and `nixlock.pam.service` on the NixOS side both default to
   `"nixlock"`, and both must name the same service.
-- `clck.kioskOutputs` values are connector names of the host. The module only
+- `nixlock.kioskOutputs` values are connector names of the host. The module only
   consumes the strings; it has no flake input edge to a repository that
   catalogues them.
 - The locker binary, its behaviour contract (`BEHAVIORS.md`) and its own tests
@@ -150,7 +152,7 @@ two rendered facts:
 
 | Assertion | Verifies |
 | --- | --- |
-| `pam-service-present-when-enabled` | `security.pam.services.nixlock` exists when `clck.pam.enable = true`. |
+| `pam-service-present-when-enabled` | `security.pam.services.nixlock` exists when `nixlock.pam.enable = true`. |
 | `pam-service-absent-when-disabled` | `security.pam.services.nixlock` does not exist when the module is not enabled. |
 
 The check writes a marker file when both assertions hold and throws when either

@@ -2,7 +2,7 @@
 # Eval-time checks on the locker's Nix modules -- the render-time assertions that
 # `nix flake check` alone never makes (it confirms a `*Modules` entry IS a
 # module, then never evaluates it). Both directions on the one derivation that
-# matters on the NixOS plane: enabling `clck.pam.enable` MUST register a
+# matters on the NixOS plane: enabling `nixlock.pam.enable` MUST register a
 # `security.pam.services.nixlock` service, and leaving it off MUST NOT. That is
 # the fail-closed guarantee the product's AUTH-3 depends on -- a lock that opens
 # a PAM handle for a service the host never defined must deny, not admit --
@@ -35,7 +35,7 @@ let
       ];
     }).config;
 
-  enabled = evalPam { clck.pam.enable = true; };
+  enabled = evalPam { nixlock.pam.enable = true; };
   disabled = evalPam { };
 
   hasService = c: c.security.pam.services ? nixlock;

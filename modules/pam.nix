@@ -23,10 +23,12 @@
 # "nixlock"), never by a flake input.
 { lib, config, ... }:
 let
-  cfg = config.clck.pam;
+  cfg = config.nixlock.pam;
 in
 {
-  options.clck.pam = {
+  imports = [ (lib.mkRenamedOptionModule [ "clck" "pam" ] [ "nixlock" "pam" ]) ];
+
+  options.nixlock.pam = {
     enable = lib.mkEnableOption ''
       the locker PAM service -- a plain unix auth+account stack the
       unprivileged locker authenticates the current user against
@@ -37,7 +39,7 @@ in
       default = "nixlock";
       description = ''
         The PAM service name to register under `security.pam.services`. It MUST
-        match the home-manager locker's `clck.pamService` (whose own default
+        match the home-manager locker's `nixlock.pamService` (whose own default
         is also "nixlock") and the default binary's `pam_service` config key: a
         locker that opens a PAM handle for a service name no
         `security.pam.services.<name>` defines fails closed, naming the missing

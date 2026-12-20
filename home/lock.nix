@@ -22,15 +22,17 @@
 # configuration, not here. Everything in this file is either a neutral default or
 # an example (`DP-3`, `cksk`); nothing names a real host, output, or command.
 #
-# Filename note: this file fills `clck.*` and is named for the lock role it
+# Filename note: this file fills `nixlock.*` and is named for the lock role it
 # wires, mirroring how a host's own `clck.nix` is named for the flake it
 # consumes.
 { lib, config, ... }:
 let
-  cfg = config.clck;
+  cfg = config.nixlock;
 in
 {
-  options.clck = {
+  imports = [ (lib.mkRenamedOptionModule [ "clck" ] [ "nixlock" ]) ];
+
+  options.nixlock = {
     enable = lib.mkEnableOption "clck as this session's screen locker";
 
     package = lib.mkOption {
@@ -80,7 +82,7 @@ in
       description = ''
         The PAM service the locker authenticates against. Must match a
         `security.pam.services.<name>` on the host -- register it with this
-        repo's own `nixosModules.pam` (`clck.pam.enable`, whose `service`
+        repo's own `nixosModules.pam` (`nixlock.pam.enable`, whose `service`
         defaults to "nixlock", the permanent wire name shared with the display
         socket). A name with no matching service fails
         closed, naming itself (product AUTH-3, specified in corbet-labs/clck
