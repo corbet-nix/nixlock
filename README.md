@@ -21,12 +21,18 @@ authentication -- is built and released from its own product repository,
 | `homeManagerModules.lock` | `home/lock.nix`, the home-manager locker module. |
 | `homeManagerModules.default` | Alias of `homeManagerModules.lock`. |
 | `nixosModules.pam` | `modules/pam.nix`, the NixOS PAM module. |
+| `systemManagerModules.nixlock` | `modules/system-manager.nix`, the system-manager module for non-NixOS Arch hosts. |
+| `systemManagerModules.default` | Alias of `systemManagerModules.nixlock`. |
+| `lib.mkSystemWrapper` | `lib/wrapper.nix`, wraps a system-installed binary as a package. |
 | `checks.x86_64-linux.eval-checks` | NixOS PAM module evaluation assertions from `checks/default.nix`. |
 | `checks.x86_64-linux.home-eval-checks` | Home-manager module evaluation assertions from `checks/default.nix`. |
+| `checks.x86_64-linux.system-manager-eval-checks` | System-manager module evaluation assertions from `checks/default.nix`. |
+| `checks.x86_64-linux.wrapper-check` | Sandbox build and execution check for `lib.mkSystemWrapper`. |
 | `formatter.x86_64-linux` | `nixfmt`. |
 
-`supportedSystems` contains only `x86_64-linux`. The flake declares no
-`packages`, `lib`, `apps`, `devShells` or `overlays` outputs.
+`supportedSystems` contains only `x86_64-linux`. The flake exports `lib` and
+`systemManagerModules`; it declares no `packages`, `apps`, `devShells` or
+`overlays` outputs.
 
 ## Options
 
@@ -82,7 +88,63 @@ With `nixlock.pam.enable = true` the module sets
 the locker itself runs unprivileged and never reads `/etc/shadow`. The service
 has no password stack and no second factor.
 
+| Option | Type | Default | Purpose |
+| --- | --- | --- | --- |
+| `nixlock.pam.fingerprint.enable` | boolean | `false` | Register the dedicated fingerprint PAM service (SESSION-2, tried in parallel with the password). |
+| `nixlock.pam.fingerprint.service` | string | `"clck-fingerprint"` | Dedicated service name; must match `clck-[a-z0-9._-]+` and differ from `nixlock.pam.service`. |
+| `nixlock.pam.fingerprint.maxTries` | positive integer | `1` | Finger attempts per unlock try (`max-tries=`). |
+| `nixlock.pam.fingerprint.timeout` | integer 1–39 | `30` | Seconds to wait for a finger (`timeout=`); strictly under clck's 40 s deadline. |
+| `nixlock.pam.fingerprint.enableFprintd` | boolean | `true` | Enable `services.fprintd` on this host. |
+
+With `nixlock.pam.fingerprint.enable = true` the module registers a dedicated
+service whose file is a single rule --
+`auth required <fprintd>/lib/security/pam_fprintd.so max-tries=<n> timeout=<s>` --
+with `unixAuth = false`, `fprintAuth = false` and `startSession = false`, so no
+`pam_unix`, password, or session stack is emitted. It also enables
+`services.fprintd` unless `enableFprintd` is false. The service is dedicated
+to clck alone (SESSION-2); pair it with `nixlock.fingerprintPamService` on the
+home side.
+
 The old paths `clck.*` and `clck.pam.*` still work and warn when used (via `lib.mkRenamedOptionModule`); please move to `nixlock.*` / `nixlock.pam.*`.
+
+### System-manager module (`modules/system-manager.nix`, namespace `nixlock`)
+
+For a non-NixOS Arch/CachyOS host managed by `system-manager`. This module
+declares package *intent* only: it publishes read-only lists for the consuming
+host to wire into its own Arch package plane. There is no flake input edge to
+any Arch package repository.
+
+| Option | Type | Default | Purpose |
+| --- | --- | --- | --- |
+| `nixlock.install.enable` | boolean | `false` | Declare the AUR `clck` package (links the system libpam). |
+| `nixlock.fingerprint.enable` | boolean | `false` | Declare the dedicated fingerprint PAM service file and fprintd intent. |
+| `nixlock.fingerprint.service` | string | `"clck-fingerprint"` | Dedicated service name; must match `clck-[a-z0-9._-]+`. |
+| `nixlock.fingerprint.maxTries` | positive integer | `1` | Finger attempts per unlock try (`max-tries=`). |
+| `nixlock.fingerprint.timeout` | integer 1–39 | `30` | Seconds to wait for a finger (`timeout=`); strictly under clck's 40 s deadline. |
+| `nixlock.fingerprint.installFprintd` | boolean | `true` | Include `fprintd` in `nixlock.archPackages`. |
+| `nixlock.archPackages` | list of strings (read-only) | `[]` or `[ "fprintd" ]` | Arch package intent for `nixarch.packages.pacman`. |
+| `nixlock.aurPackages` | list of strings (read-only) | `[]` or `[ "clck" ]` | AUR package intent for `nixarch.packages.aur`. |
+
+With `nixlock.fingerprint.enable = true` the module declares
+`environment.etc."pam.d/<service>"` with `mode = "0644"` and a single rule --
+`auth required pam_fprintd.so max-tries=<n> timeout=<s>` (root-owned, readable
+by the unprivileged locker, not writable by group or others). Both intent
+lists are read-only: consumer overrides throw at evaluation time.
+
+```nix
+{ config, ... }:
+{
+  imports = [ inputs.nixlock.systemManagerModules.default ];
+
+  nixlock = {
+    install.enable = true;
+    fingerprint.enable = true;
+  };
+
+  nixarch.packages.pacman = config.nixlock.archPackages;
+  nixarch.packages.aur = config.nixlock.aurPackages;
+}
+```
 
 ## Usage
 
@@ -129,7 +191,24 @@ Matching NixOS side:
   nixlock.pam = {
     enable = true;
     service = "nixlock"; # must equal nixlock.pamService on the home side
+    # fingerprint = {
+    #   enable = true;
+    #   service = "clck-fingerprint"; # must equal nixlock.fingerprintPamService
+    # };
   };
+}
+```
+
+On a non-NixOS Arch host the locker runs as the system binary
+(`/usr/bin/clck`, linked against the host's `/usr/lib/libpam.so.0`). Wrap it as
+a real package with `lib.mkSystemWrapper` -- a shell script that execs the
+system binary, never a dangling symlink:
+
+```nix
+{ inputs, pkgs, ... }:
+{
+  nixlock.package = inputs.nixlock.lib.mkSystemWrapper pkgs { };
+  # defaults: path = "/usr/bin/clck", name = "clck"
 }
 ```
 
@@ -159,12 +238,12 @@ by hand sets `nixlock.wireLockCommand = false`.
 
 ## Checks and tests
 
-The flake exports two checks per system, built by `checks/default.nix` with no
+The flake exports four checks per system, built by `checks/default.nix` with no
 extra flake inputs.
 
 `checks.x86_64-linux.eval-checks` evaluates a NixOS configuration with
 `nixpkgs`' `nixos/lib/eval-config.nix`, importing `modules/pam.nix`, and asserts
-five rendered facts:
+eleven rendered facts:
 
 | Assertion | Verifies |
 | --- | --- |
@@ -173,6 +252,12 @@ five rendered facts:
 | `pam-service-absent-when-disabled` | `security.pam.services.nixlock` does not exist when the module is not enabled. |
 | `pam-custom-service-name` | `nixlock.pam.service = "custom-lock"` registers `custom-lock` and not `nixlock`. |
 | `pam-legacy-clck-alias` | `clck.pam.enable = true` still registers `nixlock` and emits a warning. |
+| `pam-fingerprint-absent-when-disabled` | No `clck-fingerprint` service and `services.fprintd.enable == false` by default. |
+| `pam-fingerprint-enabled-defaults` | Fingerprint-only enable registers the dedicated service with `max-tries=1 timeout=30`, enables fprintd, and emits no `pam_unix.so`. |
+| `pam-fingerprint-custom-and-no-fprintd` | Custom service name/tries/timeout registers correctly with `enableFprintd = false`. |
+| `pam-fingerprint-bad-name-asserts` | A non-`clck-` service name triggers the SESSION-2 assertion. |
+| `pam-fingerprint-same-as-password-asserts` | Fingerprint service equal to the password service asserts. |
+| `pam-fingerprint-timeout-40-throws` | `timeout = 40` fails type-checking. |
 
 `checks.x86_64-linux.home-eval-checks` evaluates `home/lock.nix` with
 `lib.evalModules` against a minimal Home Manager stub (and an optional
@@ -193,6 +278,26 @@ five rendered facts:
 | `home-live-socket-collision-asserts` | Equal `socketPath` and `liveSocketPath` trigger `KIOSKD-4`. |
 | `home-legacy-clck-alias` | `clck.*` still renders `config.json` and emits a warning. |
 
+`checks.x86_64-linux.system-manager-eval-checks` evaluates
+`modules/system-manager.nix` with `lib.evalModules` against a minimal stub,
+asserting eight facts:
+
+| Assertion | Verifies |
+| --- | --- |
+| `sm-disabled-is-inert` | Defaults publish no packages, no `pam.d` file, and no failed assertions. |
+| `sm-install-aur-only` | `install.enable` publishes `[ "clck" ]` as AUR intent only. |
+| `sm-fingerprint-defaults` | Fingerprint enable publishes `[ "fprintd" ]`, a mode-0644 `pam.d/clck-fingerprint` with `max-tries=1 timeout=30`. |
+| `sm-fingerprint-no-fprintd-and-custom` | Custom service/tries/timeout with `installFprintd = false`. |
+| `sm-fingerprint-bad-name-asserts` | A non-`clck-` service name triggers the SESSION-2 assertion. |
+| `sm-fingerprint-timeout-40-throws` | `timeout = 40` fails type-checking. |
+| `sm-readonly-arch-packages-throws` | Consumer override of `nixlock.archPackages` throws. |
+| `sm-readonly-aur-packages-throws` | Consumer override of `nixlock.aurPackages` throws. |
+
+`checks.x86_64-linux.wrapper-check` builds `lib.mkSystemWrapper` wrappers in
+the sandbox: the default wrapper is a real executable (not a symlink) that
+execs `/usr/bin/clck`, and a wrapper around a stub target forwards its
+arguments (`-f --debug`) correctly.
+
 Each check writes a marker file when all of its assertions hold and throws when
 any fails.
 
@@ -201,7 +306,7 @@ Local runs are described by the flake, not performed by this document:
 ```sh
 nix flake check
 # or, for individual checks:
-nix build .#checks.x86_64-linux.eval-checks .#checks.x86_64-linux.home-eval-checks
+nix build .#checks.x86_64-linux.eval-checks .#checks.x86_64-linux.home-eval-checks .#checks.x86_64-linux.system-manager-eval-checks .#checks.x86_64-linux.wrapper-check
 ```
 
 CI is configured in `.ci/ccid.toml`, run through the Forgejo Actions adapter

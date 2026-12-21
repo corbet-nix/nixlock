@@ -45,6 +45,18 @@
       # never by a flake input edge (R4).
       nixosModules.pam = ./modules/pam.nix;
 
+      # The system plane for a non-NixOS Arch host managed by system-manager:
+      # read-only Arch/AUR package intent plus the dedicated fingerprint PAM
+      # service file. Zero flake input edge to any Arch package repository --
+      # the consuming host wires `nixlock.archPackages` / `nixlock.aurPackages`
+      # into its own package plane.
+      systemManagerModules.nixlock = ./modules/system-manager.nix;
+      systemManagerModules.default = self.systemManagerModules.nixlock;
+
+      # Small shared helpers. `mkSystemWrapper` wraps a system-installed clck
+      # binary as a real package (no dangling symlink).
+      lib = import ./lib/wrapper.nix;
+
       # Eval-time assertions on both modules' RENDERED values -- the class of bug
       # `nix flake check` never catches on its own, since it only type-checks
       # that a `*Modules` entry IS a module and then never evaluates it. See
@@ -59,6 +71,7 @@
         import ./checks {
           pkgs = pkgsFor system;
           nixpkgs = nixpkgs.outPath;
+          libHelpers = self.lib;
         }
       );
 
