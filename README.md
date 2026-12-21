@@ -21,8 +21,9 @@ authentication -- is built and released from its own product repository,
 | `homeManagerModules.lock` | `home/lock.nix`, the home-manager locker module. |
 | `homeManagerModules.default` | Alias of `homeManagerModules.lock`. |
 | `nixosModules.pam` | `modules/pam.nix`, the NixOS PAM module. |
-| `checks.x86_64-linux.eval-checks` | Evaluation assertions from `checks/default.nix`. |
-| `formatter.x86_64-linux` | `nixfmt-rfc-style`. |
+| `checks.x86_64-linux.eval-checks` | NixOS PAM module evaluation assertions from `checks/default.nix`. |
+| `checks.x86_64-linux.home-eval-checks` | Home-manager module evaluation assertions from `checks/default.nix`. |
+| `formatter.x86_64-linux` | `nixfmt`. |
 
 `supportedSystems` contains only `x86_64-linux`. The flake declares no
 `packages`, `lib`, `apps`, `devShells` or `overlays` outputs.
@@ -43,17 +44,30 @@ authentication -- is built and released from its own product repository,
 | `nixlock.wireLockCommand` | boolean | `true` | Set `nixdesktop.session.idleAndLock.lockCommand` to `clck`. |
 | `nixlock.lockAfterSeconds` | null or positive integer | `null` | Forward an idle-to-lock timeout to `nixdesktop`; used only when `wireLockCommand` is true. |
 | `nixlock.suspendAfterSeconds` | null or positive integer | `null` | Forward an idle-to-suspend timeout to `nixdesktop`; used only when `wireLockCommand` is true. |
+| `nixlock.socketPath` | null or string | `null` | Optional override for `socket_path` (kiosk frame Unix socket); omitted when null. |
+| `nixlock.controlSocketPath` | null or string | `null` | Optional override for `control_socket_path` (`clck kioskd` / `clck kiosk` control socket); omitted when null. |
+| `nixlock.liveSocketPath` | null or string | `null` | Optional override for `live_socket_path` (`clck kioskd` live frame socket); omitted when null. |
 
 With `nixlock.enable = true` the module:
 
 - adds `nixlock.package` to `home.packages`;
 - writes `$XDG_CONFIG_HOME/clck/config.json` with the keys `kiosk_outputs`,
-  `pam_service` and `debug`, plus `kiosk_command` and
-  `fingerprint_pam_service` when those options are non-null;
-- when `nixlock.wireLockCommand` is true (the default), sets
+  `pam_service` and `debug`, plus `kiosk_command`, `fingerprint_pam_service`,
+  `socket_path`, `control_socket_path` and `live_socket_path` only when those
+  options are non-null;
+- when `nixlock.wireLockCommand` is true (the default) and
+  `nixdesktop.session.idleAndLock` exists in the evaluation, sets
   `nixdesktop.session.idleAndLock.lockCommand` to `mkDefault "clck"`, and sets
   `nixdesktop.session.idleAndLock.lockAfterSeconds` or
-  `suspendAfterSeconds` only when the corresponding option is non-null.
+  `suspendAfterSeconds` only when the corresponding option is non-null;
+- enforces eval-time assertions:
+  - `nixlock.wireLockCommand = true` requires `nixdesktop.session.idleAndLock`
+    to be present (standalone consumers without `nixdesktop` must set
+    `nixlock.wireLockCommand = false`);
+  - `nixlock.fingerprintPamService`, when set, must match `clck-[a-z0-9._-]+`
+    and must differ from `nixlock.pamService` case-insensitively (`SESSION-2`);
+  - `nixlock.liveSocketPath`, when both it and `nixlock.socketPath` are set,
+    must not equal `nixlock.socketPath` (`KIOSKD-4`).
 
 ### NixOS module (`modules/pam.nix`, namespace `nixlock.pam`)
 
@@ -145,27 +159,49 @@ by hand sets `nixlock.wireLockCommand = false`.
 
 ## Checks and tests
 
-The flake exports one check per system, `checks.x86_64-linux.eval-checks`, built
-by `checks/default.nix`. It evaluates a NixOS configuration with
+The flake exports two checks per system, built by `checks/default.nix` with no
+extra flake inputs.
+
+`checks.x86_64-linux.eval-checks` evaluates a NixOS configuration with
 `nixpkgs`' `nixos/lib/eval-config.nix`, importing `modules/pam.nix`, and asserts
-two rendered facts:
+five rendered facts:
 
 | Assertion | Verifies |
 | --- | --- |
 | `pam-service-present-when-enabled` | `security.pam.services.nixlock` exists when `nixlock.pam.enable = true`. |
+| `pam-service-attributes-when-enabled` | `unixAuth == true` and `startSession == false` on the registered service. |
 | `pam-service-absent-when-disabled` | `security.pam.services.nixlock` does not exist when the module is not enabled. |
+| `pam-custom-service-name` | `nixlock.pam.service = "custom-lock"` registers `custom-lock` and not `nixlock`. |
+| `pam-legacy-clck-alias` | `clck.pam.enable = true` still registers `nixlock` and emits a warning. |
 
-The check writes a marker file when both assertions hold and throws when either
-fails. It covers only the NixOS module; the home-manager module needs the
-home-manager module system, which this flake does not input, so its rendered
-`config.json` is not evaluated here.
+`checks.x86_64-linux.home-eval-checks` evaluates `home/lock.nix` with
+`lib.evalModules` against a minimal Home Manager stub (and an optional
+`nixdesktop` stub), asserting twelve facts:
+
+| Assertion | Verifies |
+| --- | --- |
+| `home-disabled-is-inert` | With `enable = false`, no packages or config file are added and `lockCommand` is untouched. |
+| `home-minimal-defaults` | Default enabled config writes only `kiosk_outputs`, `pam_service`, and `debug` and sets `lockCommand = "clck"`. |
+| `home-full-config-and-timeouts` | Setting optional fields (including socket paths) and timeouts renders all keys and forwards timeouts. |
+| `home-lock-command-overridable` | Host `lockCommand` overrides the module's `mkDefault "clck"`. |
+| `home-standalone-without-nixdesktop` | Standalone evaluation without `nixdesktop` succeeds when `wireLockCommand = false`. |
+| `home-wire-without-nixdesktop-asserts` | Standalone evaluation with `wireLockCommand = true` triggers the `wireLockCommand` assertion. |
+| `home-wire-false-leaves-nixdesktop-untouched` | `wireLockCommand = false` leaves `lockCommand` and `lockAfterSeconds` untouched even when timeouts are set. |
+| `home-fingerprint-bad-prefix-asserts` | `fingerprintPamService` without the `clck-` prefix triggers `SESSION-2`. |
+| `home-fingerprint-uppercase-asserts` | `fingerprintPamService` with uppercase characters triggers `SESSION-2`. |
+| `home-fingerprint-same-as-pam-asserts` | `fingerprintPamService` matching `pamService` triggers `SESSION-2`. |
+| `home-live-socket-collision-asserts` | Equal `socketPath` and `liveSocketPath` trigger `KIOSKD-4`. |
+| `home-legacy-clck-alias` | `clck.*` still renders `config.json` and emits a warning. |
+
+Each check writes a marker file when all of its assertions hold and throws when
+any fails.
 
 Local runs are described by the flake, not performed by this document:
 
 ```sh
 nix flake check
-# or, for the single check:
-nix build .#checks.x86_64-linux.eval-checks
+# or, for individual checks:
+nix build .#checks.x86_64-linux.eval-checks .#checks.x86_64-linux.home-eval-checks
 ```
 
 CI is configured in `.ci/ccid.toml`, run through the Forgejo Actions adapter

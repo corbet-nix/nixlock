@@ -43,7 +43,7 @@ in
         is also "nixlock") and the default binary's `pam_service` config key: a
         locker that opens a PAM handle for a service name no
         `security.pam.services.<name>` defines fails closed, naming the missing
-        service (product AUTH-3, specified in corbet-labs/clck BEHAVIORS.md) -- it never silently falls back to
+        service (product AUTH-3, specified in corbet-libre/clck BEHAVIORS.md) -- it never silently falls back to
         `login` or `other`. Override only to run more than one
         differently-configured clck service on a single host.
       '';

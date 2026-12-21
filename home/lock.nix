@@ -3,7 +3,7 @@
 # config.json, and wire it in as the session's idle/lock command.
 #
 # The binary itself is built and released from its own product repository
-# (corbet-labs/clck) -- this module is only the thin wiring. `package` is
+# (corbet-libre/clck) -- this module is only the thin wiring. `package` is
 # supplied from outside (in production an AUR clck-bin wrapper, same shape as
 # any other system-binary wrapper).
 #
@@ -25,9 +25,19 @@
 # Filename note: this file fills `nixlock.*` and is named for the lock role it
 # wires, mirroring how a host's own `clck.nix` is named for the flake it
 # consumes.
-{ lib, config, ... }:
+{
+  lib,
+  config,
+  options,
+  ...
+}:
 let
   cfg = config.nixlock;
+  hasIdleAndLock =
+    (options ? nixdesktop)
+    && (options.nixdesktop ? session)
+    && (options.nixdesktop.session ? idleAndLock);
+  validFingerprintService = s: builtins.match "clck-[a-z0-9._-]+" s != null;
 in
 {
   imports = [ (lib.mkRenamedOptionModule [ "clck" ] [ "nixlock" ]) ];
@@ -39,7 +49,7 @@ in
       type = lib.types.package;
       description = ''
         The clck package to run. Supplied from outside this repo -- clck is built
-        and released from its own product repository (corbet-labs/clck), never here.
+        and released from its own product repository (corbet-libre/clck), never here.
       '';
     };
 
@@ -50,7 +60,7 @@ in
       description = ''
         Connector names of the outputs that stay a LIVE dashboard while every
         other output is a lock screen (product KIOSK-1, specified in
-        corbet-labs/clck BEHAVIORS.md). These are wlroots connector names -- `DP-3`, `HDMI-A-1`, `eDP-1` -- the same spelling a
+        corbet-libre/clck BEHAVIORS.md). These are wlroots connector names -- `DP-3`, `HDMI-A-1`, `eDP-1` -- the same spelling a
         compositor uses, and a fact about the socket on this host, so they are
         declared per host (a sibling project such as nixdisplay is where those
         names are catalogued; clck only consumes the string, with no flake
@@ -71,7 +81,7 @@ in
         so leaving this null is correct; it is rendered into config.json when set
         so a host can declare its intended dashboard ahead of the transport
         landing (open question #003 in the product's experiments ledger,
-        corbet-labs/clck). A failed content command
+        corbet-libre/clck). A failed content command
         falls that output back to the lock screen (product KIOSK-2).
       '';
     };
@@ -85,7 +95,7 @@ in
         repo's own `nixosModules.pam` (`nixlock.pam.enable`, whose `service`
         defaults to "nixlock", the permanent wire name shared with the display
         socket). A name with no matching service fails
-        closed, naming itself (product AUTH-3, specified in corbet-labs/clck
+        closed, naming itself (product AUTH-3, specified in corbet-libre/clck
         BEHAVIORS.md).
       '';
     };
@@ -97,7 +107,7 @@ in
       description = ''
         OPTIONAL: a PAM service the locker tries IN PARALLEL with the password,
         for a fingerprint reader (product SESSION-2, specified in
-        corbet-labs/clck BEHAVIORS.md). It must be a dedicated service that
+        corbet-libre/clck BEHAVIORS.md). It must be a dedicated service that
         nothing else includes -- typically one line,
         `auth required pam_fprintd.so max-tries=1 timeout=30` -- declared by the
         host's own system plane; this module never writes /etc/pam.d. null, the
@@ -159,22 +169,94 @@ in
         is true.
       '';
     };
+
+    socketPath = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "/run/user/1000/clck.sock";
+      description = ''
+        Optional override for `socket_path` (the locker kiosk frame Unix
+        socket). null, the default, omits the key from config.json and leaves
+        `clck`'s default `$XDG_RUNTIME_DIR/clck.sock`.
+      '';
+    };
+
+    controlSocketPath = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "/run/user/1000/clck-control.sock";
+      description = ''
+        Optional override for `control_socket_path` (the `clck kioskd` /
+        `clck kiosk` control Unix socket). null, the default, omits the key
+        from config.json and leaves `clck`'s default
+        `$XDG_RUNTIME_DIR/clck-control.sock`.
+      '';
+    };
+
+    liveSocketPath = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "/run/user/1000/clck-live.sock";
+      description = ''
+        Optional override for `live_socket_path` (the `clck kioskd` live frame
+        Unix socket). null, the default, omits the key from config.json and
+        leaves `clck`'s default `$XDG_RUNTIME_DIR/clck-live.sock`. Must not
+        equal `socketPath` (product KIOSKD-4).
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
       {
+        assertions = [
+          {
+            assertion = !cfg.wireLockCommand || hasIdleAndLock;
+            message = ''
+              nixlock.wireLockCommand is true, but nixdesktop.session.idleAndLock
+              is not present in this home-manager evaluation. Import nixdesktop
+              or set nixlock.wireLockCommand = false for standalone use.
+            '';
+          }
+          {
+            assertion = cfg.fingerprintPamService == null || validFingerprintService cfg.fingerprintPamService;
+            message = ''
+              nixlock.fingerprintPamService must match clck-[a-z0-9._-]+ (SESSION-2),
+              got "${toString cfg.fingerprintPamService}".
+            '';
+          }
+          {
+            assertion =
+              cfg.fingerprintPamService == null
+              || lib.toLower cfg.pamService != lib.toLower cfg.fingerprintPamService;
+            message = ''
+              nixlock.fingerprintPamService must not equal nixlock.pamService
+              (case-insensitively, SESSION-2): both resolve to "${cfg.pamService}".
+            '';
+          }
+          {
+            assertion =
+              cfg.socketPath == null || cfg.liveSocketPath == null || cfg.liveSocketPath != cfg.socketPath;
+            message = ''
+              nixlock.liveSocketPath must not equal nixlock.socketPath (KIOSKD-4):
+              both are "${toString cfg.socketPath}".
+            '';
+          }
+        ];
+
         # The binary on PATH -- supplied from outside (an AUR wrapper in production).
         # swayidle, `pkill`, and a compositor keybind all invoke it by a bare name;
         # that name is `clck`, the single product name.
         home.packages = [ cfg.package ];
 
         # The value channel swayidle cannot reach (see the header). Keys match the
-        # default binary's Config: kiosk_outputs, pam_service, and (only when set)
-        # kiosk_command and fingerprint_pam_service -- "only when set" keeps every
-        # host that does not opt in byte-for-byte unchanged. `username` is intentionally omitted -- the binary derives
-        # the current user itself, and pinning it here would be a value this
-        # module has no business asserting.
+        # default binary's Config: kiosk_outputs, pam_service, debug, and (only
+        # when set) kiosk_command, fingerprint_pam_service, socket_path,
+        # control_socket_path, and live_socket_path -- "only when set" keeps
+        # every host that does not opt in byte-for-byte unchanged. `username` is
+        # intentionally omitted -- the binary derives the current user itself,
+        # and pinning it here would be a value this module has no business
+        # asserting.
         xdg.configFile."clck/config.json".text = builtins.toJSON (
           {
             kiosk_outputs = cfg.kioskOutputs;
@@ -187,6 +269,15 @@ in
           // lib.optionalAttrs (cfg.fingerprintPamService != null) {
             fingerprint_pam_service = cfg.fingerprintPamService;
           }
+          // lib.optionalAttrs (cfg.socketPath != null) {
+            socket_path = cfg.socketPath;
+          }
+          // lib.optionalAttrs (cfg.controlSocketPath != null) {
+            control_socket_path = cfg.controlSocketPath;
+          }
+          // lib.optionalAttrs (cfg.liveSocketPath != null) {
+            live_socket_path = cfg.liveSocketPath;
+          }
         );
       }
 
@@ -194,20 +285,22 @@ in
       # standalone consumer (see `wireLockCommand`). `mkDefault` so a host that
       # deliberately runs some other locker for one session can still override the
       # command without a conflict.
-      (lib.mkIf cfg.wireLockCommand (
-        lib.mkMerge [
-          { nixdesktop.session.idleAndLock.lockCommand = lib.mkDefault "clck"; }
+      (lib.optionalAttrs hasIdleAndLock (
+        lib.mkIf cfg.wireLockCommand (
+          lib.mkMerge [
+            { nixdesktop.session.idleAndLock.lockCommand = lib.mkDefault "clck"; }
 
-          # Only touch the timeouts when the consumer actually stated one here --
-          # otherwise nixdesktop's own idle policy defaults stand (no silent
-          # override of the host's power/lock behaviour from the locker module).
-          (lib.mkIf (cfg.lockAfterSeconds != null) {
-            nixdesktop.session.idleAndLock.lockAfterSeconds = cfg.lockAfterSeconds;
-          })
-          (lib.mkIf (cfg.suspendAfterSeconds != null) {
-            nixdesktop.session.idleAndLock.suspendAfterSeconds = cfg.suspendAfterSeconds;
-          })
-        ]
+            # Only touch the timeouts when the consumer actually stated one here --
+            # otherwise nixdesktop's own idle policy defaults stand (no silent
+            # override of the host's power/lock behaviour from the locker module).
+            (lib.mkIf (cfg.lockAfterSeconds != null) {
+              nixdesktop.session.idleAndLock.lockAfterSeconds = cfg.lockAfterSeconds;
+            })
+            (lib.mkIf (cfg.suspendAfterSeconds != null) {
+              nixdesktop.session.idleAndLock.suspendAfterSeconds = cfg.suspendAfterSeconds;
+            })
+          ]
+        )
       ))
     ]
   );
