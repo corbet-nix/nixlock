@@ -152,7 +152,7 @@ Add the flake as an input:
 
 ```nix
 {
-  inputs.nixlock.url = "git+https://git.corbet.ch/corbet-nix/nixlock-corbet-ch.git";
+  inputs.nixlock.url = "git+https://git.corbet.ch/corbet-nix/nixlock.git";
 }
 ```
 
