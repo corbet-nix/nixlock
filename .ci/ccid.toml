@@ -21,6 +21,9 @@ mode = "all-systems"
 
 # Pre-existing nix checks above preserved verbatim; Crow job wiring appended below.
 
+# The job's persistent environment, set up by ccid (moon and proto always). Two runs of this repository run at the same time.
+[runtime]
+
 [render]
 render_schema = 3
 [jobs.verify]
@@ -28,4 +31,4 @@ scheduler = "forgejo"
 runs_on = "linux"
 checks = ["native", "list", "all-systems"]
 workflow = "ci"
-command = ["bash", ".ci/run-cached.sh"]
+command = ["ccid:run-declared-checks"]

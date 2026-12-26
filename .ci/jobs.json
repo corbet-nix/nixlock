@@ -2,7 +2,7 @@
   "schema": 1,
   "generator": "ccid render v1",
   "tool_revision": "",
-  "manifest_sha256": "d76094e5be9cf2fbaf0ebbdf38ed85d6f4bf5bac155bac0ba604269055442b38",
+  "manifest_sha256": "a6a5c4c17b65e716968d166bdd98342d3a76d7144effa4cebc24e3870c2b629f",
   "jobs": {
     "verify": {
       "job": "verify",
@@ -10,15 +10,14 @@
       "checks": [
         "native",
         "list",
-        "all-systems"
+        "all-systems",
+        "portable-paths"
       ],
       "workflow": "ci",
       "command": [
-        "bash",
-        ".ci/run-cached.sh"
+        "ccid:run-declared-checks"
       ],
       "runs_on": "linux",
-      "fold_portable_paths": "report",
       "archive_inputs": true
     }
   }
